@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bubble Math Assessment</title>
+
+<style>
+body {
+  margin: 0;
+  height: 100vh;
+  background: radial-gradient(circle at top, #0f172a, #020617);
+  font-family: system-ui, sans-serif;
+  color: #e5e7eb;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.game {
+  width: 380px;
+  background: rgba(2,6,23,0.92);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 30px 60px rgba(0,0,0,0.7);
+  text-align: center;
+}
+
+h1 {
+  margin: 0;
+  color: #22d3ee;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 0;
+  font-size: 14px;
+}
+
+.bubbles {
+  display: flex;
+  justify-content: space-between;
+  margin: 26px 0;
+}
+
+.bubble {
+  width: 95px;
+  height: 95px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #1e293b, #020617);
+  border: 2px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  cursor: pointer;
+  transition: 0.25s;
+}
+
+.bubble:hover {
+  transform: translateY(-5px);
+}
+
+.bubble.selected {
+  background: #334155;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+button {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  color: white;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.85);
+  display: none;
+  justify-content: center;
+  align-items: center;
+}
+
+.result {
+  background: #020617;
+  padding: 26px;
+  border-radius: 18px;
+  width: 300px;
+  text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+  <h1>Bubble Math</h1>
+
+  <div class="top">
+    <div>Level <span id="level">1</span>/25</div>
+    <div>Time Left: <span id="time">15</span>s</div>
+  </div>
+
+  <div class="bubbles" id="bubbles"></div>
+
+  <div class="controls">
+    <button id="startBtn">Start</button>
+    <button id="pauseBtn" disabled>Pause</button>
+    <button id="resumeBtn" disabled>Resume</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="result">
+    <h2>Result</h2>
+    <p id="finalResult"></p>
+    <button onclick="location.reload()">Play Again</button>
+  </div>
+</div>
+
+<script>
+let level = 1;
+let correct = 0;
+let time = 15;
+let timer;
+let paused = false;
+
+let data = [];
+let sorted = [];
+let selected = [];
+
+const levelEl = document.getElementById("level");
+const timeEl = document.getElementById("time");
+const bubblesEl = document.getElementById("bubbles");
+
+const startBtn = document.getElementById("startBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const resumeBtn = document.getElementById("resumeBtn");
+
+function createExpression(level) {
+  const max = 10 + level * 3;
+  const a = Math.floor(Math.random() * max) + 2;
+  const b = Math.floor(Math.random() * (max / 2)) + 1;
+
+  let ops = ["+", "-"];
+  if (level >= 3) ops.push("×");
+  if (level >= 5) ops.push("÷");
+  if (level >= 8) ops.push("%");
+
+  const op = ops[Math.floor(Math.random() * ops.length)];
+  let value, expr;
+
+  switch (op) {
+    case "+":
+      value = a + b;
+      expr = `${a} + ${b}`;
+      break;
+    case "-":
+      value = a - b;
+      expr = `${a} - ${b}`;
+      break;
+    case "×":
+      value = a * b;
+      expr = `${a} × ${b}`;
+      break;
+    case "÷":
+      value = a;
+      expr = `${a * b} ÷ ${b}`;
+      break;
+    case "%":
+      value = a % b;
+      expr = `${a} % ${b}`;
+      break;
+  }
+
+  return { expr, value };
+}
+
+function loadLevel() {
+  bubblesEl.innerHTML = "";
+  data = [];
+  selected = [];
+  time = 15;
+
+  levelEl.textContent = level;
+  timeEl.textContent = time;
+
+  while (data.length < 3) {
+    const e = createExpression(level);
+    if (!data.some(x => x.value === e.value)) data.push(e);
+  }
+
+  sorted = data.map(d => d.value).sort((a,b) => a-b);
+
+  data.forEach(item => {
+    const div = document.createElement("div");
+    div.className = "bubble";
+    div.textContent = item.expr;
+
+    div.onclick = () => {
+      if (selected.includes(item.value)) {
+        selected = selected.filter(v => v !== item.value);
+        div.classList.remove("selected");
+        return;
+      }
+
+      if (selected.length < 3) {
+        selected.push(item.value);
+        div.classList.add("selected");
+
+        if (selected.length === 3) evaluate();
+      }
+    };
+
+    bubblesEl.appendChild(div);
+  });
+}
+
+function evaluate() {
+  clearInterval(timer);
+  const ok = selected.every((v, i) => v === sorted[i]);
+  if (ok) correct++;
+  nextLevel();
+}
+
+function startTimer() {
+  timer = setInterval(() => {
+    if (paused) return;
+    time--;
+    timeEl.textContent = time;
+    if (time === 0) {
+      clearInterval(timer);
+      nextLevel();
+    }
+  }, 1000);
+}
+
+function nextLevel() {
+  level++;
+  if (level > 25) {
+    document.getElementById("overlay").style.display = "flex";
+    document.getElementById("finalResult").textContent =
+      `${correct} / 25 levels were right`;
+    return;
+  }
+  loadLevel();
+  startTimer();
+}
+
+startBtn.onclick = () => {
+  startBtn.disabled = true;
+  pauseBtn.disabled = false;
+  loadLevel();
+  startTimer();
+};
+
+pauseBtn.onclick = () => {
+  paused = true;
+  pauseBtn.disabled = true;
+  resumeBtn.disabled = false;
+};
+
+resumeBtn.onclick = () => {
+  paused = false;
+  resumeBtn.disabled = true;
+  pauseBtn.disabled = false;
+};
+</script>
+
+</body>
+</html>
